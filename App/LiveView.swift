@@ -470,31 +470,49 @@ struct FavoritesView: View {
     @State private var confirmsClear = false
     var body: some View {
         WithPerceptionTracking {
+            let favorites = store.favorites
+            let videos = favorites.visibleTitleVideos
+            let hiddenCount = favorites.hiddenTitleCount
             ScrollView {
                 WithPerceptionTracking {
                     VStack(alignment: .leading, spacing: Layout.headerSpacing) {
                         HStack {
-                            Text("收藏 · \(store.favorites.titleVideos.count) 部").font(.title3.bold())
+                            Text("收藏 · \(videos.count) 部" + (favorites.showsHiddenTitles && hiddenCount > 0 ? " · 含 \(hiddenCount) 部已隐藏" : ""))
+                                .font(.title3.bold())
+                                .contentShape(Rectangle())
+                                .revealHiddenFavorites(favorites)
                             Spacer()
                             Button { confirmsClear = true } label: { Label("清空收藏", systemImage: "trash") }
-                                .controlButton().disabled(store.favorites.titleVideos.isEmpty)
+                                .controlButton().disabled(favorites.titleVideos.isEmpty)
                         }
                         Text("喜欢的故事，随时回来看看。").font(.subheadline).foregroundStyle(.secondary)
-                        if let error = store.favorites.persistenceError { StatusNotice(text: L10n.text("Unable to save favorites: %@", error)) }
-                        if store.favorites.titleVideos.isEmpty {
-                            EmptyPage(symbol: AppSection.favorites.icon, title: "把喜欢的内容留在这里",
-                                      message: "在影片详情页点击收藏，就能随时找到它。",
-                                      action: "浏览站点", actionSymbol: AppSection.sites.icon, perform: { store.section = .sites })
+                        if !favorites.titleVideos.isEmpty {
+                            Text("长按影片可隐藏；长按上方「收藏」标题可显示已隐藏的影片。")
+                                .font(.footnote).foregroundStyle(.tertiary)
+                        }
+                        if let error = favorites.persistenceError { StatusNotice(text: L10n.text("Unable to save favorites: %@", error)) }
+                        if videos.isEmpty {
+                            if favorites.titleVideos.isEmpty {
+                                EmptyPage(symbol: AppSection.favorites.icon, title: "把喜欢的内容留在这里",
+                                          message: "在影片详情页点击收藏，就能随时找到它。",
+                                          action: "浏览站点", actionSymbol: AppSection.sites.icon, perform: { store.section = .sites })
+                            } else {
+                                EmptyPage(symbol: "eye.slash", title: "收藏都已隐藏",
+                                          message: "长按上方「收藏」标题，即可重新显示已隐藏的影片。",
+                                          action: "显示隐藏影片", actionSymbol: "eye", perform: { favorites.showsHiddenTitles = true })
+                            }
                         } else {
                             LazyVGrid(columns: Layout.posterColumns, spacing: Layout.gridRowSpacing) {
-                                ForEach(store.favorites.titleVideos, id: \.self) { video in WithPerceptionTracking { FavoriteFilmCard(video: video) } }
+                                ForEach(videos, id: \.self) { video in
+                                    WithPerceptionTracking { FavoriteFilmCard(video: video, hidden: favorites.isHidden(video)) }
+                                }
                             }
                         }
                     }.pageContainer()
                 }
             }.screenBackdrop().tabTitle(AppSection.favorites.title)
             .confirmationDialog("清空收藏？", isPresented: $confirmsClear, titleVisibility: .visible) {
-                Button("清空收藏", role: .destructive) { store.favorites.clearTitles() }
+                Button("清空收藏", role: .destructive) { favorites.clearTitles() }
                 Button("取消", role: .cancel) {}
             }
         }
@@ -547,6 +565,8 @@ private struct IgnoreStripDragCardStyle: PrimitiveButtonStyle {
 private struct FavoriteFilmCard: View {
     @Environment(Store.self) private var store
     let video: FavoriteVideo
+    /// Dimmed and badged only while hidden titles are being revealed on the Favorites page.
+    var hidden = false
     @State private var hovering = false
     private var heartRevealed: Bool {
         #if os(macOS)
@@ -566,12 +586,34 @@ private struct FavoriteFilmCard: View {
                         Text(video.videoName).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
                     }
                 }
-                .favoriteMenu(.video(video), name: video.videoName)
                 #if !os(tvOS)
                 Button { store.favorites.removeTitle(video) } label: { Image(systemName: "heart.fill").foregroundStyle(.pink).padding(8).background(.ultraThinMaterial, in: Circle()) }
                     .buttonStyle(.plain).accessibilityLabel("取消收藏 \(video.videoName)").fixedSize()
                     .padding(8)
                 #endif
+            }
+            .opacity(hidden ? 0.55 : 1)
+            .overlay(alignment: .bottomLeading) {
+                if hidden {
+                    Label("已隐藏", systemImage: "eye.slash")
+                        .font(.caption2.weight(.semibold))
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(.ultraThinMaterial, in: Capsule())
+                        .padding(8)
+                }
+            }
+            /// Long-press on every platform: hide (or unhide) this saved film. The unlike row also
+            /// gives tvOS, where cards carry no heart button, a way to remove a favorite.
+            .contextMenu {
+                WithPerceptionTracking {
+                    let isHidden = store.favorites.isHidden(video)
+                    Button(isHidden ? "取消隐藏" : "隐藏", systemImage: isHidden ? "eye" : "eye.slash") {
+                        store.favorites.toggleHidden(video)
+                    }
+                    Button("取消收藏", systemImage: "heart.slash", role: .destructive) {
+                        store.favorites.removeTitle(video)
+                    }
+                }
             }
             #if os(macOS)
             .onHover { hovering = $0 }

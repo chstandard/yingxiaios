@@ -95,3 +95,28 @@ struct ArtworkBadgeButton: View {
         }
     }
 }
+
+/// Long-pressing the Favorites page's "收藏" heading reveals titles the viewer hid, and pressing it
+/// again hides them. The reveal is a deliberate gesture, so a casual glance never exposes them.
+/// tvOS has no touch long-press: the remote's hold menu carries the same switch instead.
+extension View {
+    @ViewBuilder func revealHiddenFavorites(_ favorites: Favorites) -> some View {
+        #if os(tvOS)
+        contextMenu {
+            WithPerceptionTracking {
+                Button(favorites.showsHiddenTitles ? "重新隐藏影片" : "显示隐藏的影片",
+                       systemImage: favorites.showsHiddenTitles ? "eye.slash" : "eye") {
+                    favorites.showsHiddenTitles = !favorites.showsHiddenTitles
+                }
+            }
+        }
+        #else
+        onLongPressGesture(minimumDuration: 0.5, maximumDistance: 20, perform: {
+            favorites.showsHiddenTitles = !favorites.showsHiddenTitles
+        })
+        .accessibilityAction(named: Text(favorites.showsHiddenTitles ? "重新隐藏影片" : "显示隐藏的影片")) {
+            favorites.showsHiddenTitles = !favorites.showsHiddenTitles
+        }
+        #endif
+    }
+}
