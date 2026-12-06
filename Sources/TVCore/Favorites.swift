@@ -154,8 +154,15 @@ struct FavoriteDocument: Codable {
     public private(set) var items: [FavoriteItem] = []
     public private(set) var persistenceError: String?
     public var isEnabled = true
+    /// Titles hidden from the Favorites page. Stored locally rather than in the iCloud document, so a
+    /// private list never travels to another device and stays out of sight on every launch.
+    public private(set) var hiddenTitleKeys: Set<String> = []
+    /// Reveals hidden titles on the Favorites page. Session-only: the page always opens with hidden
+    /// titles out of sight until the viewer long-presses the "收藏" heading again.
+    public var showsHiddenTitles = false
     private let defaults: UserDefaults
     private static let storageKey = "favorites"
+    private static let hiddenStorageKey = "favorites.hiddenTitles.v1"
     /// Called after the viewer changes the list (not after `adopt`), for iCloud sync.
     @PerceptionIgnored public var onChange: (@MainActor () -> Void)?
 
@@ -172,6 +179,8 @@ struct FavoriteDocument: Codable {
         }
         if adoptVideoFavorites() { migrated = true }
         if migrated { persist() }
+        hiddenTitleKeys = Set(defaults.stringArray(forKey: Self.hiddenStorageKey) ?? [])
+        pruneHiddenTitles()
     }
 
     /// Shows saved by the earlier favorites list, once. Unfavoriting one afterwards stays removed.
@@ -233,12 +242,63 @@ struct FavoriteDocument: Codable {
             default: return false
             }
         }
+        forgetHidden(key)
         persist(); onChange?()
     }
     public func clearTitles() {
         items.removeAll { $0.kind == .video || $0.kind == .episode }
+        if !hiddenTitleKeys.isEmpty { hiddenTitleKeys.removeAll(); persistHidden() }
         persist(); onChange?()
     }
+
+    // MARK: - Hidden titles
+
+    /// The stable identity shared by the video and episode forms of the same saved title.
+    public func titleKey(_ video: FavoriteVideo) -> String { FavoriteItem.video(video).key }
+
+    public func isHidden(_ video: FavoriteVideo) -> Bool { hiddenTitleKeys.contains(titleKey(video)) }
+
+    public func isHidden(_ item: FavoriteItem) -> Bool {
+        switch item {
+        case .video(let video): return isHidden(video)
+        case .episode(let episode): return isHidden(episode.video)
+        default: return false
+        }
+    }
+
+    public func setHidden(_ video: FavoriteVideo, hidden: Bool) {
+        let key = titleKey(video)
+        if hidden { guard hiddenTitleKeys.insert(key).inserted else { return } }
+        else { guard hiddenTitleKeys.remove(key) != nil else { return } }
+        persistHidden()
+    }
+
+    public func toggleHidden(_ video: FavoriteVideo) { setHidden(video, hidden: !isHidden(video)) }
+
+    /// Favorites for the home shelves and the sidebar count. Revealing hidden titles is scoped to the
+    /// Favorites page, so these other entry points never expose them.
+    public var visibleItems: [FavoriteItem] { items.filter { !isHidden($0) } }
+
+    /// The Favorites page's list, which shows hidden titles only while they are revealed.
+    public var visibleTitleVideos: [FavoriteVideo] {
+        showsHiddenTitles ? titleVideos : titleVideos.filter { !isHidden($0) }
+    }
+
+    public var hiddenTitleCount: Int { titleVideos.filter { isHidden($0) }.count }
+
+    private func forgetHidden(_ key: String) {
+        if hiddenTitleKeys.remove(key) != nil { persistHidden() }
+    }
+
+    /// Drop markers for titles that no longer exist, including after an iCloud merge.
+    private func pruneHiddenTitles() {
+        let valid = Set(titleVideos.map { FavoriteItem.video($0).key })
+        let before = hiddenTitleKeys.count
+        hiddenTitleKeys.formIntersection(valid)
+        if hiddenTitleKeys.count != before { persistHidden() }
+    }
+
+    private func persistHidden() { defaults.set(hiddenTitleKeys.sorted(), forKey: Self.hiddenStorageKey) }
 
     /// Every item by its key, as iCloud sync compares them.
     public var syncValues: [String: FavoriteItem] { Dictionary(items.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first }) }
@@ -251,6 +311,7 @@ struct FavoriteDocument: Codable {
             return (rank[lhs.id] ?? Int.max, lhs.id) < (rank[rhs.id] ?? Int.max, rhs.id)
         }.map(\.value)
         persist()
+        pruneHiddenTitles()
     }
 
     public func items(_ kind: FavoriteKind) -> [FavoriteItem] { items.filter { $0.kind == kind } }

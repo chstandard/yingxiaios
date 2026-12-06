@@ -106,10 +106,10 @@ struct WatchNowPhonePage: View {
             }
         }
         if sections.contains(.recommendations) { RecommendationsView(config: config, rails: true) }
-        if sections.contains(.favorites), !store.favorites.items.isEmpty {
+        if sections.contains(.favorites), !store.favorites.visibleItems.isEmpty {
             WatchNowPhoneShelf(title: L10n.text("Favorites"), action: { store.section = .favorites }) {
                 WithPerceptionTracking {
-                    ForEach(Array(store.favorites.items.prefix(20))) { perceptionArgument0 in WithPerceptionTracking { WatchNowPhoneFavorite(item: perceptionArgument0) } }
+                    ForEach(Array(store.favorites.visibleItems.prefix(20))) { perceptionArgument0 in WithPerceptionTracking { WatchNowPhoneFavorite(item: perceptionArgument0) } }
                 }
             }
         }

@@ -115,7 +115,7 @@ struct HomeView: View {
         (showsContinueWatching && store.playbackHistory.isEnabled && !store.visibleHistory.isEmpty)
             || (showsPinnedSources && !store.pinnedSources.isEmpty)
             || showsRecommendations
-            || (showsFavorites && store.favorites.isEnabled && !store.favorites.items.isEmpty)
+            || (showsFavorites && store.favorites.isEnabled && !store.favorites.visibleItems.isEmpty)
             || (showsLiveTV && !config.lives.isEmpty)
     }
 
@@ -127,7 +127,7 @@ struct HomeView: View {
                     pinnedSources(config)
                 }
                 if showsRecommendations { RecommendationsView(config: config) }
-                if showsFavorites, store.favorites.isEnabled, !store.favorites.items.isEmpty { favorites }
+                if showsFavorites, store.favorites.isEnabled, !store.favorites.visibleItems.isEmpty { favorites }
                 if showsLiveTV, !config.lives.isEmpty { playlists(config).id("live") }
                 if !(showsContinueWatching || showsPinnedSources || showsRecommendations || showsFavorites || showsLiveTV) { allHidden }
             } else {
@@ -152,7 +152,7 @@ struct HomeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(L10n.text("Loading…"))
             }
-            if showsFavorites, store.favorites.isEnabled, !store.favorites.items.isEmpty {
+            if showsFavorites, store.favorites.isEnabled, !store.favorites.visibleItems.isEmpty {
                 loadingSection(HomeSection.favorites.title, action: { store.section = .favorites }) { cardRow }
             }
             if showsLiveTV, !config.lives.isEmpty {
@@ -327,7 +327,7 @@ struct HomeView: View {
             SectionHeader(title: L10n.text("Favorites")) { store.section = .favorites }
             ChipRow {
                 HStack(spacing: Layout.cardSpacing) {
-                    ForEach(Array(store.favorites.items.prefix(12))) { item in
+                    ForEach(Array(store.favorites.visibleItems.prefix(12))) { item in
                         WithPerceptionTracking {
                             HomeFavoriteCard(item: item).frame(width: Layout.cardMin)
                         }

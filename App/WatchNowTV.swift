@@ -101,10 +101,10 @@ struct WatchNowTVPage: View {
             }
         }
         if sections.contains(.recommendations) { RecommendationsView(config: config, rails: true).id("recommendations") }
-        if sections.contains(.favorites), !store.favorites.items.isEmpty {
+        if sections.contains(.favorites), !store.favorites.visibleItems.isEmpty {
             WatchNowTVRail(title: L10n.text("Favorites"), seeAll: WatchNowTVSeeAll(height: WatchNowTVCover.height) { store.section = .favorites }) {
                 WithPerceptionTracking {
-                    ForEach(Array(store.favorites.items.prefix(20))) { perceptionArgument0 in WithPerceptionTracking { WatchNowTVFavorite(item: perceptionArgument0) } }
+                    ForEach(Array(store.favorites.visibleItems.prefix(20))) { perceptionArgument0 in WithPerceptionTracking { WatchNowTVFavorite(item: perceptionArgument0) } }
                 }
             }
             .id("favorites")
